@@ -45,44 +45,45 @@ u = sys.argv[1]
 p = up.urlparse(u)
 q = up.parse_qs(p.query)
 parts = [x for x in p.path.split('/') if x]
-def slug(s):
-    s = re.sub(r'[^A-Za-z0-9_-]+', '_', s).strip('_')
+
+def clean_user(s):
+    # Remove trailing numeric suffixes like '.94' or '_94' unless the whole name is digits
+    s = re.sub(r'[._-]+\d+$', '', s)
+    s = re.sub(r'[^A-Za-z0-9_-]+', '_', s).strip('_').lower()
     return s
 
 user = ''
-post_id = ''
 if 'posts' in parts:
     idx = parts.index('posts')
-    if idx > 0: user = slug(parts[idx-1])
-    if idx + 1 < len(parts): post_id = slug(parts[idx+1])[:16]
+    if idx > 0: user = clean_user(parts[idx-1])
 elif 'videos' in parts:
     idx = parts.index('videos')
-    if idx > 0: user = slug(parts[idx-1])
-    if idx + 1 < len(parts): post_id = slug(parts[idx+1])[:16]
-elif 'set' in q:
-    post_id = slug(q['set'][0])[:24]
-elif 'fbid' in q:
-    post_id = slug(q['fbid'][0])[:24]
-elif 'story_fbid' in q:
-    post_id = slug(q['story_fbid'][0])[:24]
-    if 'id' in q: user = slug(q['id'][0])
+    if idx > 0: user = clean_user(parts[idx-1])
+elif 'id' in q:
+    user = 'fb_' + re.sub(r'\D+', '', q['id'][0])
 elif parts:
-    user = slug(parts[0])
-    if len(parts) > 1: post_id = slug(parts[-1])[:16]
+    user = clean_user(parts[0])
 
-if user in ('share', 'photo', 'photo_php', 'permalink_php', 'watch', 'groups'):
+if user in ('share', 'photo', 'photo_php', 'permalink_php', 'watch', 'groups', 'profile_php'):
     user = ''
 
-combined = '_'.join([x for x in (user, post_id) if x]).lower()
-if not combined:
-    combined = 'fb_post_' + datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
-print(combined[:60])
+if not user:
+    user = 'fb_post_' + datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
+print(user[:40])
 " $ResolvedUrl 2>$null
 
-    if ($LASTEXITCODE -eq 0 -and $name) {
-        return $name.Trim()
+    $baseName = if ($LASTEXITCODE -eq 0 -and $name) { $name.Trim() } else { "fb_post_$(Get-Date -Format 'yyyyMMdd_HHmmss')" }
+
+    # Avoid overwriting an existing non-empty folder from another post
+    $candidate = $baseName
+    $suffix = 2
+    while (Test-Path (Join-Path $ScriptDir "downloads\$candidate")) {
+        $existingFiles = Get-ChildItem -Path (Join-Path $ScriptDir "downloads\$candidate") -File -ErrorAction SilentlyContinue
+        if ($existingFiles.Count -eq 0) { break }
+        $candidate = "${baseName}_${suffix}"
+        $suffix++
     }
-    return "fb_post_$(Get-Date -Format 'yyyyMMdd_HHmmss')"
+    return $candidate
 }
 
 function Invoke-FbDownload([string]$TargetUrl) {
@@ -90,32 +91,45 @@ function Invoke-FbDownload([string]$TargetUrl) {
     $AutoFolder = Get-NormalizedFolderName $FinalUrl
     $OutDir = Join-Path $ScriptDir "downloads\$AutoFolder"
 
-    Write-Host "Auto Folder -> $AutoFolder" -ForegroundColor Cyan
+    Write-Host "Folder -> $AutoFolder" -ForegroundColor Cyan
 
     $BaseArgs = @("-m", "gallery_dl", "--config", "$ScriptDir\gallery-dl.conf", "-D", $OutDir)
     $CookiesTxt = Join-Path $ScriptDir "cookies.txt"
 
-    $FormatLine = {
+    $script:savedCount = 0
+    $script:skippedCount = 0
+    $script:dotStep = 0
+
+    $HandleProgress = {
         param($line)
         $s = "$line".Trim()
         if (-not $s) { return }
         if ($s -match '^(#\s*)?([A-Za-z]:\\.+)$') {
-            $prefix = if ($Matches[1]) { "[skip]" } else { "[saved]" }
-            $file = Split-Path $Matches[2] -Leaf
-            Write-Host "  $prefix $file" -ForegroundColor $(if ($Matches[1]) { "DarkGray" } else { "Green" })
-        } else {
-            Write-Host $s
+            if ($Matches[1]) { $script:skippedCount++ } else { $script:savedCount++ }
+            $script:dotStep = ($script:dotStep % 3) + 1
+            $dots = ("." * $script:dotStep).PadRight(3, " ")
+            $total = $script:savedCount + $script:skippedCount
+            Write-Host -NoNewline "`r  Downloading$dots $total image(s) processed   " -ForegroundColor Green
+        } elseif ($s -match 'error|warning') {
+            Write-Host "`n  $s" -ForegroundColor Yellow
         }
     }
 
     if (Test-Path $CookiesTxt) {
-        python @($BaseArgs + @("--cookies", $CookiesTxt, $FinalUrl)) | ForEach-Object { & $FormatLine $_ }
+        python @($BaseArgs + @("--cookies", $CookiesTxt, $FinalUrl)) | ForEach-Object { & $HandleProgress $_ }
     } else {
-        python @($BaseArgs + @($FinalUrl)) | ForEach-Object { & $FormatLine $_ }
+        python @($BaseArgs + @($FinalUrl)) | ForEach-Object { & $HandleProgress $_ }
         if ($LASTEXITCODE -ne 0) {
             Write-Host "`nLogin may be required for this post, retrying with Chrome cookies..." -ForegroundColor Yellow
-            python @($BaseArgs + @("--cookies-from-browser", "chrome", $FinalUrl)) | ForEach-Object { & $FormatLine $_ }
+            python @($BaseArgs + @("--cookies-from-browser", "chrome", $FinalUrl)) | ForEach-Object { & $HandleProgress $_ }
         }
+    }
+
+    Write-Host ""
+    if ($script:savedCount -gt 0) {
+        Write-Host "  Done! Saved $($script:savedCount) image(s) to downloads\$AutoFolder" -ForegroundColor Green
+    } elseif ($script:skippedCount -gt 0) {
+        Write-Host "  Already downloaded ($($script:skippedCount) image(s) skipped)." -ForegroundColor DarkCyan
     }
 
     if ($LASTEXITCODE -ne 0) {
