@@ -1,0 +1,8 @@
+# Secrets & local session cookies (NEVER commit!)
+cookies.txt
+
+# Downloaded images & local state
+downloads/
+archive.sqlite3
+.resolved_urls.txt
+*.tmp

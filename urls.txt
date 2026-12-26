@@ -1,0 +1,2 @@
+# Protiti line-e ekta kore Facebook post/share URL paste korun.
+# Tarpor download_fb.bat chaliye 'batch' likhe Enter din.
