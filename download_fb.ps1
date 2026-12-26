@@ -7,7 +7,7 @@ Set-Location $ScriptDir
 
 # Auto-install dependencies on first run if missing
 if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
-    Write-Host "Python pawa jayni. Age Python 3 install korun: https://www.python.org/downloads/" -ForegroundColor Red
+    Write-Host "Python not found. Please install Python 3 first: https://www.python.org/downloads/" -ForegroundColor Red
     exit 1
 }
 
@@ -16,7 +16,7 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host "First-time setup: Installing required packages..." -ForegroundColor Cyan
     python -m pip install --quiet -r (Join-Path $ScriptDir "requirements.txt")
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "Auto-install failed. Internet connection check korun." -ForegroundColor Red
+        Write-Host "Auto-install failed. Please check your internet connection." -ForegroundColor Red
         exit 1
     }
     Write-Host "Setup complete!" -ForegroundColor Green
@@ -100,26 +100,26 @@ function Invoke-FbDownload([string]$TargetUrl) {
     } else {
         python @($BaseArgs + @($FinalUrl))
         if ($LASTEXITCODE -ne 0) {
-            Write-Host "`nPublic download-e login lagte pare, Chrome cookies diye try korchi..." -ForegroundColor Yellow
+            Write-Host "`nLogin may be required for this post, retrying with Chrome cookies..." -ForegroundColor Yellow
             python @($BaseArgs + @("--cookies-from-browser", "chrome", $FinalUrl))
         }
     }
 
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "`n[Tip] Jodi login/cookie error dey:" -ForegroundColor Yellow
-        Write-Host "1. Chrome extension 'Get cookies.txt LOCALLY' diye Facebook-er cookies.txt export korun."
-        Write-Host "2. File-ti '$CookiesTxt' hisebe save korun, tarpor abar run korun."
+        Write-Host "`n[Tip] If you get a login or cookie error:" -ForegroundColor Yellow
+        Write-Host "1. Export your Facebook cookies using the 'Get cookies.txt LOCALLY' Chrome extension."
+        Write-Host "2. Save the file as '$CookiesTxt' and run again."
     }
 }
 
 if (-not $Url) {
-    Write-Host "1) Ekta Facebook URL paste korun" -ForegroundColor Cyan
-    Write-Host "2) Athoba 'batch' likhe Enter din (urls.txt theke sob link ek sathe download hobe)" -ForegroundColor Cyan
-    $Url = Read-Host "`nURL ba 'batch'"
+    Write-Host "1) Paste a Facebook post or share URL" -ForegroundColor Cyan
+    Write-Host "2) Or type 'batch' to download all URLs from urls.txt" -ForegroundColor Cyan
+    $Url = Read-Host "`nEnter URL or 'batch'"
 }
 
 if (-not $Url) {
-    Write-Host "Kichu deya hoyni. Exit korchi." -ForegroundColor Red
+    Write-Host "No URL provided. Exiting." -ForegroundColor Red
     exit 1
 }
 
@@ -127,17 +127,17 @@ $IsBatch = ($Url.Trim().ToLower() -eq "batch")
 if ($IsBatch) {
     if (-not (Test-Path $UrlsFile)) {
         New-Item -ItemType File -Path $UrlsFile -Force | Out-Null
-        Write-Host "Notun '$UrlsFile' toiri kora hoyeche. Oikhane protiti line-e Facebook URL rekhe abar run korun." -ForegroundColor Yellow
+        Write-Host "Created '$UrlsFile'. Add one Facebook URL per line and run again." -ForegroundColor Yellow
         exit 0
     }
     $lines = Get-Content $UrlsFile | Where-Object { $_.Trim() -ne "" -and -not $_.Trim().StartsWith("#") }
-    Write-Host "`nBatch download shuru hocche ($($lines.Count) ti post)..." -ForegroundColor Green
+    Write-Host "`nStarting batch download ($($lines.Count) posts)..." -ForegroundColor Green
     foreach ($line in $lines) {
         Write-Host "`n----------------------------------------" -ForegroundColor DarkGray
         Invoke-FbDownload $line
     }
 } else {
-    Write-Host "`nSuperfast download shuru hocche..." -ForegroundColor Green
+    Write-Host "`nStarting download..." -ForegroundColor Green
     Invoke-FbDownload $Url
 }
 
