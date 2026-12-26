@@ -5,4 +5,6 @@ cookies.txt
 downloads/
 archive.sqlite3
 .resolved_urls.txt
+__pycache__/
+*.pyc
 *.tmp

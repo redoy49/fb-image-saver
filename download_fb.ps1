@@ -1,6 +1,7 @@
 param(
     [string]$Url,
-    [string]$Tag
+    [string]$Tag,
+    [switch]$NoOpen
 )
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -91,7 +92,7 @@ print(user[:40])
     return $candidate
 }
 
-function Invoke-FbDownload([string]$RawInput, [string]$ExplicitTag = "") {
+function Invoke-FbDownload([string]$RawInput, [string]$ExplicitTag = "", [switch]$OpenFolder) {
     $TargetUrl = $RawInput.Trim()
     $TagToUse = $ExplicitTag
 
@@ -106,43 +107,24 @@ function Invoke-FbDownload([string]$RawInput, [string]$ExplicitTag = "") {
 
     Write-Host "Folder -> $AutoFolder" -ForegroundColor Cyan
 
-    $BaseArgs = @("-m", "gallery_dl", "--config", "$ScriptDir\gallery-dl.conf", "-D", $OutDir)
+    $FastScript = Join-Path $ScriptDir "fast_download.py"
+    $ConfPath = Join-Path $ScriptDir "gallery-dl.conf"
     $CookiesTxt = Join-Path $ScriptDir "cookies.txt"
 
-    $script:savedCount = 0
-    $script:skippedCount = 0
-    $script:dotStep = 0
-
-    $HandleProgress = {
-        param($line)
-        $s = "$line".Trim()
-        if (-not $s) { return }
-        if ($s -match '^(#\s*)?([A-Za-z]:\\.+)$') {
-            if ($Matches[1]) { $script:skippedCount++ } else { $script:savedCount++ }
-            $script:dotStep = ($script:dotStep % 3) + 1
-            $dots = ("." * $script:dotStep).PadRight(3, " ")
-            $total = $script:savedCount + $script:skippedCount
-            Write-Host -NoNewline "`r  Downloading$dots $total image(s) processed   " -ForegroundColor Green
-        } elseif ($s -match 'error|warning') {
-            Write-Host "`n  $s" -ForegroundColor Yellow
-        }
-    }
+    $BaseArgs = @($FastScript, "--url", $FinalUrl, "--out-dir", $OutDir, "--config", $ConfPath)
 
     if (Test-Path $CookiesTxt) {
-        python @($BaseArgs + @("--cookies", $CookiesTxt, $FinalUrl)) | ForEach-Object { & $HandleProgress $_ }
+        python @($BaseArgs + @("--cookies", $CookiesTxt))
     } else {
-        python @($BaseArgs + @($FinalUrl)) | ForEach-Object { & $HandleProgress $_ }
+        python @BaseArgs
         if ($LASTEXITCODE -ne 0) {
             Write-Host "`nLogin may be required for this post, retrying with Chrome cookies..." -ForegroundColor Yellow
-            python @($BaseArgs + @("--cookies-from-browser", "chrome", $FinalUrl)) | ForEach-Object { & $HandleProgress $_ }
+            python @($BaseArgs + @("--cookies-from-browser", "chrome"))
         }
     }
 
-    Write-Host ""
-    if ($script:savedCount -gt 0) {
-        Write-Host "  Done! Saved $($script:savedCount) image(s) to downloads\$AutoFolder" -ForegroundColor Green
-    } elseif ($script:skippedCount -gt 0) {
-        Write-Host "  Already downloaded ($($script:skippedCount) image(s) skipped)." -ForegroundColor DarkCyan
+    if ($LASTEXITCODE -eq 0 -and $OpenFolder -and (Test-Path $OutDir)) {
+        Start-Process explorer.exe $OutDir
     }
 
     if ($LASTEXITCODE -ne 0) {
@@ -176,9 +158,12 @@ if ($IsBatch) {
         Write-Host "`n----------------------------------------" -ForegroundColor DarkGray
         Invoke-FbDownload $line
     }
+    if (-not $NoOpen -and (Test-Path (Join-Path $ScriptDir "downloads"))) {
+        Start-Process explorer.exe (Join-Path $ScriptDir "downloads")
+    }
 } else {
     Write-Host "`nStarting download..." -ForegroundColor Green
-    Invoke-FbDownload $Url $Tag
+    Invoke-FbDownload $Url $Tag -OpenFolder:(-not $NoOpen)
 }
 
 Write-Host "`nDownloads folder: $ScriptDir\downloads" -ForegroundColor Cyan

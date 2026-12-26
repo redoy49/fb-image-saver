@@ -37,11 +37,12 @@ Public posts work right away without logging in. For private or group posts, exp
 ```text
 fb-image-saver/
 ├── download_fb.bat      # Double-click launcher for Windows
-├── download_fb.ps1      # Resolves share links, normalizes folder names, runs gallery-dl
-├── gallery-dl.conf      # Download speed and 001.jpg naming settings
+├── download_fb.ps1      # Resolves share links, normalizes folder names, opens folder
+├── fast_download.py     # 8-thread parallel image downloader
+├── gallery-dl.conf      # Extractor settings
 ├── requirements.txt     # Python dependencies (auto-installed on first run)
 ├── urls.txt             # Links for batch mode
 ├── cookies.txt          # Optional, gitignored (only needed for private posts)
 ├── downloads/           # Auto-created, gitignored
-└── archive.sqlite3      # Auto-created, gitignored (skips already-downloaded files)
+└── archive.sqlite3      # Auto-created, gitignored
 ```
