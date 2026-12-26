@@ -1,5 +1,6 @@
 param(
-    [string]$Url
+    [string]$Url,
+    [string]$Tag
 )
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -38,7 +39,8 @@ function Resolve-FbUrl([string]$InputUrl) {
     return $u
 }
 
-function Get-NormalizedFolderName([string]$ResolvedUrl) {
+function Get-NormalizedFolderName([string]$ResolvedUrl, [string]$TagValue = "") {
+    $cleanTag = ($TagValue.ToLower() -replace '[^a-z0-9_-]+', '_').Trim('_')
     $name = python -c "
 import re, sys, datetime, urllib.parse as up
 u = sys.argv[1]
@@ -73,6 +75,9 @@ print(user[:40])
 " $ResolvedUrl 2>$null
 
     $baseName = if ($LASTEXITCODE -eq 0 -and $name) { $name.Trim() } else { "fb_post_$(Get-Date -Format 'yyyyMMdd_HHmmss')" }
+    if ($cleanTag) {
+        $baseName = "${baseName}_${cleanTag}".Substring(0, [Math]::Min(60, "${baseName}_${cleanTag}".Length))
+    }
 
     # Avoid overwriting an existing non-empty folder from another post
     $candidate = $baseName
@@ -86,9 +91,17 @@ print(user[:40])
     return $candidate
 }
 
-function Invoke-FbDownload([string]$TargetUrl) {
+function Invoke-FbDownload([string]$RawInput, [string]$ExplicitTag = "") {
+    $TargetUrl = $RawInput.Trim()
+    $TagToUse = $ExplicitTag
+
+    if ($TargetUrl -match '^(https?://\S+?)\s*\|\s*(.+)$') {
+        $TargetUrl = $Matches[1].Trim()
+        if (-not $TagToUse) { $TagToUse = $Matches[2].Trim() }
+    }
+
     $FinalUrl = Resolve-FbUrl $TargetUrl
-    $AutoFolder = Get-NormalizedFolderName $FinalUrl
+    $AutoFolder = Get-NormalizedFolderName $FinalUrl $TagToUse
     $OutDir = Join-Path $ScriptDir "downloads\$AutoFolder"
 
     Write-Host "Folder -> $AutoFolder" -ForegroundColor Cyan
@@ -165,7 +178,7 @@ if ($IsBatch) {
     }
 } else {
     Write-Host "`nStarting download..." -ForegroundColor Green
-    Invoke-FbDownload $Url
+    Invoke-FbDownload $Url $Tag
 }
 
 Write-Host "`nDownloads folder: $ScriptDir\downloads" -ForegroundColor Cyan

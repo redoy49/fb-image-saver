@@ -1,2 +1,3 @@
 # Paste one Facebook post or share URL per line.
+# Optional: add " | tag" after a URL to name the folder (e.g. https://... | bcs).
 # Then run download_fb.bat (or .\download_fb.ps1 batch).

@@ -15,7 +15,14 @@ You need Python 3 installed on Windows. That's it — you don't have to install 
    ```
 2. Double-click `download_fb.bat` (or run `.\download_fb.ps1` in PowerShell). On the first run it will automatically install what it needs from `requirements.txt`.
 3. Paste a Facebook post or `/share/p/...` link and hit Enter.
-4. Your images will land in `downloads/<post_folder>/` as `001.jpg`, `002.jpg`, and so on.
+4. Your images will land in `downloads/<username>/` as `001.jpg`, `002.jpg`, and so on. If you download multiple posts from the same page, it automatically separates them into `<username>_2`, `<username>_3`, etc.
+
+## Optional topic tags (for multiple posts from the same page)
+
+If you want folders named by topic instead of `_2` or `_3`, add a short tag after `|` or pass it as a second argument:
+
+- Interactive or `urls.txt`: `https://www.facebook.com/share/p/... | bcs` -> saves to `downloads/<username>_bcs/`
+- PowerShell: `.\download_fb.ps1 "https://www.facebook.com/share/p/..." "ntrc"` -> saves to `downloads/<username>_ntrc/`
 
 ## Batch mode
 
