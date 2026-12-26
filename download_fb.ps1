@@ -95,13 +95,26 @@ function Invoke-FbDownload([string]$TargetUrl) {
     $BaseArgs = @("-m", "gallery_dl", "--config", "$ScriptDir\gallery-dl.conf", "-D", $OutDir)
     $CookiesTxt = Join-Path $ScriptDir "cookies.txt"
 
+    $FormatLine = {
+        param($line)
+        $s = "$line".Trim()
+        if (-not $s) { return }
+        if ($s -match '^(#\s*)?([A-Za-z]:\\.+)$') {
+            $prefix = if ($Matches[1]) { "[skip]" } else { "[saved]" }
+            $file = Split-Path $Matches[2] -Leaf
+            Write-Host "  $prefix $file" -ForegroundColor $(if ($Matches[1]) { "DarkGray" } else { "Green" })
+        } else {
+            Write-Host $s
+        }
+    }
+
     if (Test-Path $CookiesTxt) {
-        python @($BaseArgs + @("--cookies", $CookiesTxt, $FinalUrl))
+        python @($BaseArgs + @("--cookies", $CookiesTxt, $FinalUrl)) | ForEach-Object { & $FormatLine $_ }
     } else {
-        python @($BaseArgs + @($FinalUrl))
+        python @($BaseArgs + @($FinalUrl)) | ForEach-Object { & $FormatLine $_ }
         if ($LASTEXITCODE -ne 0) {
             Write-Host "`nLogin may be required for this post, retrying with Chrome cookies..." -ForegroundColor Yellow
-            python @($BaseArgs + @("--cookies-from-browser", "chrome", $FinalUrl))
+            python @($BaseArgs + @("--cookies-from-browser", "chrome", $FinalUrl)) | ForEach-Object { & $FormatLine $_ }
         }
     }
 
